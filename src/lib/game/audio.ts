@@ -34,6 +34,22 @@ export interface EngineParams {
   rival: RivalParams | null;
 }
 
+import { ENGINE_SAMPLES } from "./samples";
+
+const sampleCache = new Map<string, Promise<AudioBuffer | null>>();
+function loadSample(ctx: BaseAudioContext, url: string): Promise<AudioBuffer | null> {
+  const key = url.slice(-64) + url.length;
+  let p = sampleCache.get(key);
+  if (!p) {
+    p = fetch(url)
+      .then((r) => r.arrayBuffer())
+      .then((ab) => ctx.decodeAudioData(ab))
+      .catch(() => null);
+    sampleCache.set(key, p);
+  }
+  return p;
+}
+
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
 interface EngineVoice {
@@ -205,113 +221,65 @@ export class GameAudio {
     return src;
   }
 
-  /** Detuned saws + sine sub through a resonant lowpass, pulse-modulated at the firing rate. */
-  private makeEngine(dest: AudioNode, detuneCents: number): EngineVoice {
+  /** Sample-based engine: three real engine loops (idle / mid / high rpm) cross-faded and pitched with rpm. */
+  private makeEngine(dest: AudioNode, _detuneCents: number): EngineVoice {
     const ctx = this.ctx!;
     const out = ctx.createGain();
     out.gain.value = 0;
-
-    const filt = ctx.createBiquadFilter();
-    filt.type = "lowpass";
-    filt.frequency.value = 700;
-    filt.Q.value = 4;
-    filt.connect(out);
-
-    const am = ctx.createGain(); // pulse amplitude (firing)
-    am.gain.value = 1;
-    am.connect(filt);
-
-    const s1 = ctx.createOscillator();
-    s1.type = "sawtooth";
-    s1.frequency.value = 60;
-    s1.detune.value = detuneCents;
-    const s2 = ctx.createOscillator();
-    s2.type = "sawtooth";
-    s2.frequency.value = 60;
-    s2.detune.value = detuneCents + 11;
-    const sub = ctx.createOscillator();
-    sub.type = "sine";
-    sub.frequency.value = 30;
-    const s1g = ctx.createGain();
-    s1g.gain.value = 0.5;
-    const s2g = ctx.createGain();
-    s2g.gain.value = 0.35;
-    const subg = ctx.createGain();
-    subg.gain.value = 0.65;
-    s1.connect(s1g);
-    s2.connect(s2g);
-    sub.connect(subg);
-    s1g.connect(am);
-    s2g.connect(am);
-    subg.connect(am);
-
-    // exhaust / intake noise, resonant at a harmonic of the firing rate
-    const ex = this.noise();
-    const exF = ctx.createBiquadFilter();
-    exF.type = "bandpass";
-    exF.frequency.value = 300;
-    exF.Q.value = 1.4;
-    const exG = ctx.createGain();
-    exG.gain.value = 0;
-    ex.connect(exF);
-    exF.connect(exG);
-    exG.connect(am);
-
-    // firing pulse: audio-rate square at the firing frequency
-    const lfo = ctx.createOscillator();
-    lfo.type = "square";
-    lfo.frequency.value = 60;
-    const lfoAmt = ctx.createGain();
-    lfoAmt.gain.value = 0; // depth, set per update
-    lfo.connect(lfoAmt);
-    lfoAmt.connect(am.gain);
-
     const panner = ctx.createStereoPanner();
     panner.pan.value = 0;
     out.connect(panner);
     panner.connect(dest);
-    s1.start();
-    s2.start();
-    sub.start();
-    lfo.start();
 
-    let lastF = 60;
-    let lastThrottle = 0;
+    const names = ["low", "mid", "high"] as const;
+    const layers = names.map(() => {
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      g.connect(out);
+      return { g, src: null as AudioBufferSourceNode | null };
+    });
+    let stopped = false;
+    let rate = [1, 1, 1];
+    let started = 0;
+    names.forEach((n, i) => {
+      loadSample(ctx, ENGINE_SAMPLES[n]).then((buf) => {
+        if (stopped || !buf) return;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.playbackRate.value = rate[i];
+        src.connect(layers[i].g);
+        src.start(0, Math.random() * buf.duration);
+        layers[i].src = src;
+        started++;
+      });
+    });
+
     let lastLevel = -1;
     let lastPan = 99;
-
     return {
       stop() {
-        for (const n of [s1, s2, sub, lfo, ex]) {
+        stopped = true;
+        for (const l of layers) {
           try {
-            (n as OscillatorNode).stop();
+            l.src?.stop();
           } catch {
             /* already stopped */
           }
         }
       },
       set(freq: number, throttle: number, level: number, pan: number, now: number) {
-        const f = clamp(freq, 25, 900);
-        const tc = 0.03;
-        s1.frequency.setTargetAtTime(f, now, tc);
-        s2.frequency.setTargetAtTime(f, now, tc);
-        sub.frequency.setTargetAtTime(f / 2, now, tc);
-        lfo.frequency.setTargetAtTime(f, now, tc);
-        if (Math.abs(f - lastF) > 0.5) {
-          exF.frequency.setTargetAtTime(clamp(f * 3.4, 120, 4200), now, 0.05);
-          exF.Q.setTargetAtTime(1.4 + 1.6 * throttle, now, 0.1);
-          lastF = f;
-        }
-        if (Math.abs(throttle - lastThrottle) > 0.01) {
-          filt.frequency.setTargetAtTime(clamp(f * (3 + 7 * throttle), 180, 11000), now, 0.05);
-          filt.Q.setTargetAtTime(2.2 + 3.5 * throttle, now, 0.08);
-          exG.gain.setTargetAtTime(0.01 + throttle * 0.028, now, 0.06);
-          lastThrottle = throttle;
-        }
-        // pulse depth: fatter at idle, tighter on load
-        lfoAmt.gain.setTargetAtTime(0.22 + (1 - throttle) * 0.16, now, 0.1);
+        if (!started) return;
+        const t = clamp((freq - 45) / 215, 0, 1);
+        rate = [0.8 + 0.7 * t, 0.7 + 0.75 * t, 0.75 + 0.6 * t];
+        const w = [Math.max(0, 1 - t * 2), 1 - Math.abs(t - 0.5) * 2, Math.max(0, t * 2 - 1)];
+        const load = 0.7 + 0.3 * throttle;
+        layers.forEach((l, i) => {
+          l.src?.playbackRate.setTargetAtTime(rate[i], now, 0.04);
+          l.g.gain.setTargetAtTime(w[i] * load, now, 0.05);
+        });
         if (Math.abs(level - lastLevel) > 0.005) {
-          out.gain.setTargetAtTime(level, now, 0.06);
+          out.gain.setTargetAtTime(level * 2.2, now, 0.06);
           lastLevel = level;
         }
         if (Math.abs(pan - lastPan) > 0.01) {
