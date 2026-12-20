@@ -13,7 +13,8 @@ function num(v: unknown, lo: number, hi: number): number | null {
  * and receive the state of everybody else in the room.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  if (!allow(req, "sync", 1500, 60_000)) return Response.json({ error: "Slow down" }, { status: 429 });
+  // ~10 posts/s per driver: a classroom of several rooms behind one school address must fit
+  if (!allow(req, "sync", 30_000, 60_000)) return Response.json({ error: "Slow down" }, { status: 429 });
   const { code: raw } = await params;
   const body = await readJson(req, 2048);
   try {
