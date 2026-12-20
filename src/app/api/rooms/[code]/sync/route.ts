@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { ACTIVE_MS, LOBBY_TIMEOUT_MS, dropStale, getPlayer, getPlayers, getRoom, publicPlayer, publicRoom } from "@/lib/rooms";
+import { ACTIVE_MS, LOBBY_TIMEOUT_MS, dropStale, getPlayer, getPlayers, getRoom, handOffHost, publicPlayer, publicRoom } from "@/lib/rooms";
 import { allow, readJson } from "@/lib/limit";
 
 export const dynamic = "force-dynamic";
@@ -63,6 +63,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
     }
 
     const players = getPlayers(room.code);
+    // racing or finished: a host who is gone hands the room to a driver who is still here
+    if (room.status !== "lobby" && handOffHost(room, players, now)) room = getRoom(room.code) ?? room;
 
     if (room.status === "racing" && room.startAt && now > room.startAt) {
       const active = players.filter((p) => now - p.lastSeen < ACTIVE_MS);

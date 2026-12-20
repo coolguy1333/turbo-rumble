@@ -23,12 +23,28 @@ export function allow(req: Request, bucket: string, max: number, windowMs: numbe
   return true;
 }
 
-/** Reads a small JSON body; anything bigger than maxBytes is treated as empty. */
+/**
+ * Reads a small JSON body; anything bigger than maxBytes is treated as empty. The body is read
+ * in pieces and dropped as soon as it is too big, so a huge upload is never held in memory.
+ */
 export async function readJson(req: Request, maxBytes = 4096): Promise<Record<string, unknown>> {
   try {
-    const text = await req.text();
-    if (text.length > maxBytes) return {};
-    const v = JSON.parse(text);
+    if (Number(req.headers.get("content-length")) > maxBytes) return {};
+    const reader = req.body?.getReader();
+    if (!reader) return {};
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return {};
+      }
+      chunks.push(value);
+    }
+    const v = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
   } catch {
     return {};
