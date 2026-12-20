@@ -1,0 +1,303 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Barlow Condensed", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --font-sans: "Inter Variable", Inter, "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+
+  --color-ink-950: #0a0b0e;
+  --color-ink-900: #111317;
+  --color-ink-850: #16191e;
+  --color-ink-800: #1d2127;
+  --color-ink-700: #2a2f37;
+  --color-ink-600: #3a404a;
+  --color-bone: #eceae4;
+  --color-mute: #a0a6af;
+  --color-dim: #6d737d;
+  --color-flag: #ffd21f;
+  --color-kerb: #e5262d;
+  --color-go: #3ddc84;
+  --color-nitro: #35c8ff;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--color-ink-950);
+}
+
+body {
+  margin: 0;
+  background: var(--color-ink-950);
+  color: var(--color-bone);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(255, 210, 31, 0.35);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-flag);
+  outline-offset: 2px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* form controls keep their intrinsic width unless told otherwise */
+input,
+select,
+textarea {
+  min-width: 0;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* ---------- shared building blocks ---------- */
+
+.display {
+  font-family: var(--font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 0.95;
+}
+
+.eyebrow {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-flag);
+}
+
+.label {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.85rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-dim);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.panel {
+  background: var(--color-ink-900);
+  border: 1px solid var(--color-ink-700);
+  border-radius: 6px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  height: 2.9rem;
+  padding: 0 1.4rem;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.1rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    color 0.12s,
+    transform 0.08s;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+}
+
+.btn-primary {
+  background: var(--color-flag);
+  color: #15120a;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #ffe054;
+}
+
+.btn-ghost {
+  border-color: var(--color-ink-600);
+  color: var(--color-bone);
+  background: transparent;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  border-color: var(--color-bone);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.btn-quiet {
+  background: var(--color-ink-800);
+  color: var(--color-bone);
+}
+
+.btn-quiet:hover:not(:disabled) {
+  background: var(--color-ink-700);
+}
+
+.btn-lg {
+  height: 3.4rem;
+  font-size: 1.3rem;
+  padding: 0 2rem;
+}
+
+.btn-sm {
+  height: 2.2rem;
+  padding: 0 0.9rem;
+  font-size: 0.95rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.6rem;
+  height: 2.4rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--color-ink-700);
+  border-radius: 4px;
+  background: var(--color-ink-850);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-mute);
+  transition:
+    border-color 0.12s,
+    color 0.12s,
+    background-color 0.12s;
+}
+
+.chip:hover:not(:disabled) {
+  border-color: var(--color-ink-600);
+  color: var(--color-bone);
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--color-flag);
+  background: rgba(255, 210, 31, 0.1);
+  color: var(--color-flag);
+}
+
+.field {
+  width: 100%;
+  min-width: 0;
+  height: 2.9rem;
+  padding: 0 0.9rem;
+  border-radius: 4px;
+  border: 1px solid var(--color-ink-700);
+  background: var(--color-ink-950);
+  color: var(--color-bone);
+  font-weight: 600;
+  outline: none;
+  transition: border-color 0.12s;
+}
+
+.field:focus {
+  border-color: var(--color-flag);
+}
+
+.field::placeholder {
+  color: var(--color-dim);
+}
+
+/* the red / white kerb stripe used as a divider */
+.kerb {
+  height: 6px;
+  background: repeating-linear-gradient(90deg, var(--color-kerb) 0 16px, #f4f1ea 16px 32px);
+}
+
+/* number plate (room codes) */
+.plate {
+  display: inline-block;
+  padding: 0.15em 0.55em 0.1em;
+  border-radius: 5px;
+  background: var(--color-flag);
+  color: #15120a;
+  border: 3px solid #15120a;
+  outline: 2px solid var(--color-flag);
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1;
+}
+
+.checker {
+  background-color: #f4f1ea;
+  background-image:
+    linear-gradient(45deg, #111 25%, transparent 25%, transparent 75%, #111 75%),
+    linear-gradient(45deg, #111 25%, transparent 25%, transparent 75%, #111 75%);
+  background-size: 10px 10px;
+  background-position:
+    0 0,
+    5px 5px;
+}
+
+/* subtle spec-sheet tables */
+.rows > * + * {
+  border-top: 1px solid var(--color-ink-700);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* very narrow phones (320px) get tighter controls */
+@media (max-width: 359px) {
+  .chip {
+    min-width: 2.1rem;
+    height: 2.2rem;
+    padding: 0 0.55rem;
+    font-size: 0.95rem;
+  }
+  .btn {
+    padding: 0 0.9rem;
+    font-size: 1rem;
+  }
+  .btn-lg {
+    font-size: 1.15rem;
+    padding: 0 1.1rem;
+  }
+}

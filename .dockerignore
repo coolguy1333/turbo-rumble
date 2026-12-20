@@ -1,0 +1,15 @@
+.git
+.github
+.next
+node_modules
+.env
+.env.*
+!.env.example
+.tmp
+standalone/dist
+public/downloads
+*.tsbuildinfo
+next-env.d.ts
+README.md
+docs
+tests

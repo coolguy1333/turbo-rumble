@@ -1,0 +1,5 @@
+/* Entry stylesheet for the standalone build: the shared design system + Tailwind utilities
+   for everything under src/ and standalone/. */
+@import "../src/app/globals.css";
+@source "../src";
+@source "./";
