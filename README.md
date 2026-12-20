@@ -83,4 +83,4 @@ is generated), a half-width, boost-pad positions and a colour theme. Keep separa
 
 ## Licence
 
-MIT — see `LICENSE`. Fonts (Barlow Condensed, Inter) are bundled under the SIL Open Font License.
+PolyForm Noncommercial 1.0.0 — see `LICENSE`. Fonts (Barlow Condensed, Inter) are bundled under the SIL Open Font License.
