@@ -1,6 +1,4 @@
 import { db } from "@/db";
-import { roomPlayers, rooms } from "@/db/schema";
-import { asc, eq, inArray, lt, notInArray } from "drizzle-orm";
 import { CARS, CAR_COLORS } from "@/lib/game/cars";
 import { TRACKS } from "@/lib/game/track";
 
@@ -8,8 +6,72 @@ export const MAX_PLAYERS = 6;
 export const ACTIVE_MS = 8000;
 export const LOBBY_TIMEOUT_MS = 25000;
 
-export type RoomRow = typeof rooms.$inferSelect;
-export type PlayerRow = typeof roomPlayers.$inferSelect;
+export interface RoomRow {
+  code: string;
+  hostId: string;
+  trackId: string;
+  laps: number;
+  status: "lobby" | "racing" | "finished";
+  isPublic: boolean;
+  startAt: number | null;
+  raceNo: number;
+  createdAt: number;
+  updatedAt: number;
+}
+export interface PlayerRow {
+  id: string; // secret token, never sent to other players
+  pid: string; // public id
+  roomCode: string;
+  name: string;
+  carId: string;
+  color: string;
+  slot: number;
+  joinedAt: number;
+  lastSeen: number;
+  state: unknown;
+  total: number;
+  lap: number;
+  finishTime: number | null;
+  bestLap: number | null;
+}
+
+type Raw = Record<string, unknown>;
+const roomOf = (r: Raw): RoomRow => ({
+  code: r.code as string,
+  hostId: r.host_id as string,
+  trackId: r.track_id as string,
+  laps: Number(r.laps),
+  status: r.status as RoomRow["status"],
+  isPublic: !!r.is_public,
+  startAt: r.start_at === null ? null : Number(r.start_at),
+  raceNo: Number(r.race_no),
+  createdAt: Number(r.created_at),
+  updatedAt: Number(r.updated_at),
+});
+const playerOf = (r: Raw): PlayerRow => {
+  let state: unknown = null;
+  try {
+    state = r.state ? JSON.parse(r.state as string) : null;
+  } catch {
+    /* ignore */
+  }
+  return {
+    id: r.id as string,
+    pid: r.pid as string,
+    roomCode: r.room_code as string,
+    name: r.name as string,
+    carId: r.car_id as string,
+    color: r.color as string,
+    slot: Number(r.slot),
+    joinedAt: Number(r.joined_at),
+    lastSeen: Number(r.last_seen),
+    state,
+    total: Number(r.total),
+    lap: Number(r.lap),
+    finishTime: r.finish_time === null ? null : Number(r.finish_time),
+    bestLap: r.best_lap === null ? null : Number(r.best_lap),
+  };
+};
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -44,7 +106,7 @@ export function cleanLaps(v: unknown): number {
 
 export function publicPlayer(p: PlayerRow) {
   return {
-    id: p.id,
+    id: p.pid,
     name: p.name,
     carId: p.carId,
     color: p.color,
@@ -58,10 +120,11 @@ export function publicPlayer(p: PlayerRow) {
   };
 }
 
-export function publicRoom(r: RoomRow) {
+/** hostId is the host's PUBLIC id: the secret token of a player must never leave the server. */
+export function publicRoom(r: RoomRow, players: PlayerRow[]) {
   return {
     code: r.code,
-    hostId: r.hostId,
+    hostId: players.find((p) => p.id === r.hostId)?.pid ?? "",
     trackId: r.trackId,
     laps: r.laps,
     status: r.status,
@@ -71,29 +134,41 @@ export function publicRoom(r: RoomRow) {
   };
 }
 
-export async function getRoom(code: string): Promise<RoomRow | null> {
-  const rows = await db.select().from(rooms).where(eq(rooms.code, code.toUpperCase())).limit(1);
-  return rows[0] ?? null;
+export function getRoom(code: string): RoomRow | null {
+  if (!/^[A-Za-z0-9]{1,8}$/.test(code)) return null;
+  const r = db.prepare("SELECT * FROM rooms WHERE code = ?").get(code.toUpperCase());
+  return r ? roomOf(r) : null;
 }
 
-export async function getPlayers(code: string): Promise<PlayerRow[]> {
-  return db.select().from(roomPlayers).where(eq(roomPlayers.roomCode, code)).orderBy(asc(roomPlayers.slot));
+export function getPlayers(code: string): PlayerRow[] {
+  return db.prepare("SELECT * FROM room_players WHERE room_code = ? ORDER BY slot ASC").all(code).map(playerOf);
 }
 
-export async function snapshot(code: string) {
-  const room = await getRoom(code);
+export function getPlayer(code: string, token: string): PlayerRow | null {
+  const r = db.prepare("SELECT * FROM room_players WHERE id = ? AND room_code = ?").get(token, code);
+  return r ? playerOf(r) : null;
+}
+
+export function snapshot(code: string) {
+  const room = getRoom(code);
   if (!room) return null;
-  const players = await getPlayers(room.code);
-  return { room: publicRoom(room), players: players.map(publicPlayer), serverNow: Date.now() };
+  const players = getPlayers(room.code);
+  return { room: publicRoom(room, players), players: players.map(publicPlayer), serverNow: Date.now() };
+}
+
+export function countRooms(): number {
+  return Number((db.prepare("SELECT COUNT(*) AS n FROM rooms").get() as Raw).n);
+}
+
+export function setHost(code: string, token: string, now = Date.now()) {
+  db.prepare("UPDATE rooms SET host_id = ?, updated_at = ? WHERE code = ?").run(token, now, code);
 }
 
 /** Removes abandoned players and empty rooms. */
-export async function cleanup() {
+export function cleanup() {
   const now = Date.now();
-  await db.delete(roomPlayers).where(lt(roomPlayers.lastSeen, now - 10 * 60 * 1000));
-  await db.delete(rooms).where(
-    notInArray(rooms.code, db.select({ c: roomPlayers.roomCode }).from(roomPlayers)),
-  );
+  db.prepare("DELETE FROM room_players WHERE last_seen < ?").run(now - 10 * 60 * 1000);
+  db.prepare("DELETE FROM rooms WHERE code NOT IN (SELECT room_code FROM room_players) AND updated_at < ?").run(now - 15000);
 }
 
 export function lowestFreeSlot(players: PlayerRow[]): number {
@@ -102,39 +177,34 @@ export function lowestFreeSlot(players: PlayerRow[]): number {
   return players.length;
 }
 
-export async function removePlayer(room: RoomRow, playerId: string) {
-  await db.delete(roomPlayers).where(eq(roomPlayers.id, playerId));
-  const left = await getPlayers(room.code);
+function promoteHost(room: RoomRow, left: PlayerRow[]) {
+  const next = [...left].sort((a, b) => a.joinedAt - b.joinedAt)[0];
+  setHost(room.code, next.id);
+}
+
+export function removePlayer(room: RoomRow, playerId: string) {
+  db.prepare("DELETE FROM room_players WHERE id = ?").run(playerId);
+  const left = getPlayers(room.code);
   if (left.length === 0) {
-    await db.delete(rooms).where(eq(rooms.code, room.code));
+    db.prepare("DELETE FROM rooms WHERE code = ?").run(room.code);
     return;
   }
-  if (room.hostId === playerId) {
-    const next = [...left].sort((a, b) => a.joinedAt - b.joinedAt)[0];
-    await db.update(rooms).set({ hostId: next.id, updatedAt: Date.now() }).where(eq(rooms.code, room.code));
-  }
+  if (room.hostId === playerId) promoteHost(room, left);
 }
 
-export async function resetPlayers(code: string) {
-  await db
-    .update(roomPlayers)
-    .set({ state: null, total: 0, lap: 1, finishTime: null, bestLap: null })
-    .where(eq(roomPlayers.roomCode, code));
+export function resetPlayers(code: string) {
+  db.prepare("UPDATE room_players SET state = NULL, total = 0, lap = 1, finish_time = NULL, best_lap = NULL WHERE room_code = ?").run(code);
 }
 
-export async function dropStale(room: RoomRow, selfId: string, maxAge: number) {
-  const players = await getPlayers(room.code);
+export function dropStale(room: RoomRow, selfId: string, maxAge: number) {
+  const players = getPlayers(room.code);
   const now = Date.now();
   const stale = players.filter((p) => p.id !== selfId && now - p.lastSeen > maxAge).map((p) => p.id);
-  if (stale.length) {
-    await db.delete(roomPlayers).where(inArray(roomPlayers.id, stale));
-    if (stale.includes(room.hostId)) {
-      const left = players.filter((p) => !stale.includes(p.id));
-      if (left.length) {
-        const next = [...left].sort((a, b) => a.joinedAt - b.joinedAt)[0];
-        await db.update(rooms).set({ hostId: next.id }).where(eq(rooms.code, room.code));
-      }
-    }
+  if (!stale.length) return;
+  const del = db.prepare("DELETE FROM room_players WHERE id = ?");
+  for (const id of stale) del.run(id);
+  if (stale.includes(room.hostId)) {
+    const left = players.filter((p) => !stale.includes(p.id));
+    if (left.length) promoteHost(room, left);
   }
 }
-

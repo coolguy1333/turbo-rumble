@@ -3,7 +3,7 @@
 //   node standalone/build.mjs
 //
 // Output: standalone/dist/turbo-rumble/  — a plain folder of HTML, CSS and JS that you can drop onto
-// GitHub Pages (or any static host). Needs esbuild (installed with drizzle-kit) and the Tailwind packages
+// GitHub Pages (or any static host). Needs esbuild (a devDependency) and the Tailwind packages
 // that are already part of this project.
 import { promises as fs } from "node:fs";
 import path from "node:path";

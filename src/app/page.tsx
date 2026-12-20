@@ -1,7 +1,5 @@
 import Link from "next/link";
-import { asc, count, eq, and } from "drizzle-orm";
-import { db } from "@/db";
-import { records, rooms } from "@/db/schema";
+import { countLobbies, countRecords, overall } from "@/lib/records";
 import SiteHeader from "@/components/SiteHeader";
 import CarPreview from "@/components/CarPreview";
 import StatBars from "@/components/StatBars";
@@ -17,15 +15,10 @@ const SHOWCASE = ["#ff3b30", "#ffd60a", "#00d4ff", "#30d158"];
 
 async function getData() {
   try {
-    const [r] = await db.select({ n: count() }).from(records);
-    const [o] = await db
-      .select({ n: count() })
-      .from(rooms)
-      .where(and(eq(rooms.status, "lobby"), eq(rooms.isPublic, true)));
-    const rows = await db.select().from(records).orderBy(asc(records.bestLapMs)).limit(200);
+    const rows = overall(200);
     const best: Record<string, { name: string; ms: number }> = {};
     for (const row of rows) if (!best[row.trackId]) best[row.trackId] = { name: row.playerName, ms: row.bestLapMs };
-    return { races: r?.n ?? 0, lobbies: o?.n ?? 0, best };
+    return { races: countRecords(), lobbies: countLobbies(), best };
   } catch {
     return { races: 0, lobbies: 0, best: {} as Record<string, { name: string; ms: number }> };
   }
@@ -241,7 +234,7 @@ export default async function HomePage() {
           <span>
             <span className="font-display text-base font-bold uppercase tracking-[0.06em] text-mute">Turbo Rumble</span>
           </span>
-          <span>Built with Next.js, PostgreSQL and a lot of canvas.</span>
+          <span>Built with Next.js, SQLite and a lot of canvas.</span>
         </div>
       </footer>
     </div>

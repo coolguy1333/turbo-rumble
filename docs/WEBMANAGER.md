@@ -6,7 +6,7 @@ repository and deploys a **folder** from it. It recognises two kinds of folder:
 | Folder contains | Deployed as | Needs |
 |---|---|---|
 | `index.html` | static site | nothing — no server, no database |
-| `Dockerfile` **and** `webmanager.json` | app (container) | app hosting turned on, plus `DATABASE_URL` |
+| `Dockerfile` **and** `webmanager.json` | app (container) | app hosting turned on (nothing else) |
 
 This repository ships both, so you choose in the dashboard when you add the site.
 
@@ -45,27 +45,20 @@ This is the Next.js application: menus, online rooms for up to six drivers, and 
 global leaderboard.
 
 1. **System → App hosting → Turn app hosting on** (installs Docker and the app firewall).
-2. You need a PostgreSQL database the server can reach over the internet — WebManager
-   apps are containerised and deliberately **cannot** reach your LAN or anything running
-   on the host, and WebManager does not provide a database server. A managed database
-   (Neon, Supabase, Aiven, a VPS Postgres with a public IP) works.
-3. **Deployments → New site → connect the repository → folder `.` (the app entry)**.
+2. **Deployments → New site → connect the repository → folder `.` (the app entry)**.
    WebManager lists it as an *app* because the root has `Dockerfile` + `webmanager.json`.
-4. On the app's **Variables** page, set `DATABASE_URL` (stored encrypted, write-only).
-5. Apply the schema once: `npx drizzle-kit push` run against that database from your
-   machine (or `psql -f` the SQL Drizzle generates).
-6. Deploy. The health check is `GET /api/health`, memory default 512 MB.
+3. Deploy. The health check is `GET /api/health`, memory default 512 MB.
 
-`webmanager.json` declares exactly one variable (`DATABASE_URL`); `PORT`, `HOST`,
-`DATA_DIR` and `PUBLIC_URL` are provided by WebManager and must not be set by you.
+Rooms and the leaderboard live in a SQLite file (`turbo-rumble.db`) inside the app's persistent
+`$DATA_DIR` (`/data`), so there is no database server and no variable to set. The schema is
+created on first start. Back it up like any other WebManager app data.
 
 ---
 
 ## Which one should I pick?
 
 * Just want the game on a URL → **Option 1**.
-* Want friends in the same room and a shared leaderboard → **Option 2**, which needs a
-  Postgres you host elsewhere.
+* Want friends in the same room and a shared leaderboard → **Option 2**.
 
 The two are independent: you can deploy the static game now and add the app later, each
 on its own subdomain.

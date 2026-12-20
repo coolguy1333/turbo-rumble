@@ -4,7 +4,7 @@
 # Contract (see docs/APP_HOSTING.md in WebManager):
 #   - listens on 0.0.0.0:$PORT (WebManager sets PORT=8080)
 #   - health check: GET /api/health
-#   - reads configuration from the environment (DATABASE_URL)
+#   - stores data in SQLite under $DATA_DIR (/data)
 #   - stops on SIGTERM, logs to stdout
 
 FROM node:22-slim AS build

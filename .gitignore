@@ -9,3 +9,4 @@ next-env.d.ts
 .tmp
 *.tsbuildinfo
 standalone/dist
+data/

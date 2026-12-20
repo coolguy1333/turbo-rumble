@@ -1,7 +1,6 @@
 import { db } from "@/db";
-import { roomPlayers, rooms } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
-import { ACTIVE_MS, LOBBY_TIMEOUT_MS, dropStale, getPlayers, getRoom, publicPlayer, publicRoom } from "@/lib/rooms";
+import { ACTIVE_MS, LOBBY_TIMEOUT_MS, dropStale, getPlayer, getPlayers, getRoom, publicPlayer, publicRoom } from "@/lib/rooms";
+import { allow, readJson } from "@/lib/limit";
 
 export const dynamic = "force-dynamic";
 
@@ -14,67 +13,77 @@ function num(v: unknown, lo: number, hi: number): number | null {
  * and receive the state of everybody else in the room.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
+  if (!allow(req, "sync", 1500, 60_000)) return Response.json({ error: "Slow down" }, { status: 429 });
   const { code: raw } = await params;
-  const body = await req.json().catch(() => ({}));
-  let room = await getRoom(raw);
-  if (!room) return Response.json({ error: "room-gone" }, { status: 404 });
-  const playerId = typeof body.playerId === "string" ? body.playerId : "";
-  const now = Date.now();
+  const body = await readJson(req, 2048);
+  try {
+    let room = getRoom(raw);
+    if (!room) return Response.json({ error: "room-gone" }, { status: 404 });
+    const playerId = typeof body.playerId === "string" ? body.playerId : "";
+    const now = Date.now();
 
-  const meRows = await db
-    .select()
-    .from(roomPlayers)
-    .where(and(eq(roomPlayers.id, playerId), eq(roomPlayers.roomCode, room.code)))
-    .limit(1);
-  const me = meRows[0];
-  if (!me) return Response.json({ error: "not-in-room" }, { status: 404 });
+    const me = getPlayer(room.code, playerId);
+    if (!me) return Response.json({ error: "not-in-room" }, { status: 404 });
 
-  const patch: Partial<typeof roomPlayers.$inferInsert> = { lastSeen: now };
-  if (room.status === "racing" && body.state && typeof body.state === "object") {
-    const s = body.state as Record<string, unknown>;
-    const x = num(s.x, -20000, 20000);
-    const y = num(s.y, -20000, 20000);
-    const a = num(s.a, -10, 10);
-    const vx = num(s.vx, -3000, 3000);
-    const vy = num(s.vy, -3000, 3000);
-    const f = num(s.f, 0, 15);
-    if (x !== null && y !== null && a !== null && vx !== null && vy !== null) {
-      patch.state = { x, y, a, vx, vy, f: f ?? 0 };
+    let state: string | null = null;
+    let total: number | null = null;
+    let lap: number | null = null;
+    let finishTime: number | null = null;
+    let bestLap: number | null = null;
+    if (room.status === "racing" && body.state && typeof body.state === "object") {
+      const s = body.state as Record<string, unknown>;
+      const x = num(s.x, -20000, 20000);
+      const y = num(s.y, -20000, 20000);
+      const a = num(s.a, -10, 10);
+      const vx = num(s.vx, -3000, 3000);
+      const vy = num(s.vy, -3000, 3000);
+      const f = num(s.f, 0, 15);
+      if (x !== null && y !== null && a !== null && vx !== null && vy !== null) {
+        state = JSON.stringify({ x, y, a, vx, vy, f: f ?? 0 });
+      }
+      total = num(body.total, -50, 1000);
+      const l = num(body.lap, 1, 20);
+      lap = l === null ? null : Math.round(l);
+      const ft = num(body.finishTime, 1000, 3_600_000);
+      if (me.finishTime === null && ft !== null) finishTime = Math.round(ft);
+      const bl = num(body.bestLap, 1000, 3_600_000);
+      bestLap = bl === null ? null : Math.round(bl);
     }
-    const total = num(body.total, -50, 1000);
-    if (total !== null) patch.total = total;
-    const lap = num(body.lap, 1, 20);
-    if (lap !== null) patch.lap = Math.round(lap);
-    const ft = num(body.finishTime, 1000, 3_600_000);
-    if (me.finishTime === null && ft !== null) patch.finishTime = Math.round(ft);
-    const bl = num(body.bestLap, 1000, 3_600_000);
-    if (bl !== null) patch.bestLap = Math.round(bl);
-  }
-  await db.update(roomPlayers).set(patch).where(eq(roomPlayers.id, me.id));
+    db.prepare(
+      `UPDATE room_players SET last_seen = ?,
+         state = COALESCE(?, state), total = COALESCE(?, total), lap = COALESCE(?, lap),
+         finish_time = COALESCE(?, finish_time), best_lap = COALESCE(?, best_lap)
+       WHERE id = ?`,
+    ).run(now, state, total, lap, finishTime, bestLap, me.id);
 
-  if (room.status === "lobby") {
-    await dropStale(room, me.id, LOBBY_TIMEOUT_MS);
-    room = (await getRoom(room.code)) ?? room;
-  }
-
-  let players = await getPlayers(room.code);
-
-  if (room.status === "racing" && room.startAt && now > room.startAt) {
-    const active = players.filter((p) => now - p.lastSeen < ACTIVE_MS);
-    const allDone = active.length === 0 || active.every((p) => p.finishTime !== null);
-    const times = players.map((p) => p.finishTime).filter((t): t is number => t !== null);
-    const firstFinish = times.length ? Math.min(...times) : null;
-    const timedOut = firstFinish !== null && now > room.startAt + firstFinish + 45000;
-    const hardCap = now > room.startAt + 15 * 60 * 1000;
-    if (allDone || timedOut || hardCap) {
-      await db.update(rooms).set({ status: "finished", updatedAt: now }).where(eq(rooms.code, room.code));
-      room = { ...room, status: "finished" };
+    if (room.status === "lobby") {
+      dropStale(room, me.id, LOBBY_TIMEOUT_MS);
+      room = getRoom(room.code) ?? room;
     }
-  }
 
-  return Response.json({
-    room: publicRoom(room),
-    players: players.map(publicPlayer),
-    serverNow: now,
-  });
+    const players = getPlayers(room.code);
+
+    if (room.status === "racing" && room.startAt && now > room.startAt) {
+      const active = players.filter((p) => now - p.lastSeen < ACTIVE_MS);
+      const allDone = active.length === 0 || active.every((p) => p.finishTime !== null);
+      const times = players.map((p) => p.finishTime).filter((t): t is number => t !== null);
+      const firstFinish = times.length ? Math.min(...times) : null;
+      const timedOut = firstFinish !== null && now > room.startAt + firstFinish + 45000;
+      const hardCap = now > room.startAt + 15 * 60 * 1000;
+      if (allDone || timedOut || hardCap) {
+        db.prepare("UPDATE rooms SET status = 'finished', updated_at = ? WHERE code = ?").run(now, room.code);
+        room = { ...room, status: "finished" };
+      }
+    }
+
+    return Response.json({
+      room: publicRoom(room, players),
+      players: players.map(publicPlayer),
+      serverNow: now,
+      you: me.pid,
+    });
+  } catch (e) {
+    console.error(e);
+    return Response.json({ error: "server-error" }, { status: 500 });
+  }
 }

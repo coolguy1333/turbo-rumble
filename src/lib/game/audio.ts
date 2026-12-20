@@ -34,7 +34,7 @@ export interface EngineParams {
   rival: RivalParams | null;
 }
 
-import { ENGINE_SAMPLES } from "./samples";
+import { ENGINE_LOOPS } from "./samples";
 
 const sampleCache = new Map<string, Promise<AudioBuffer | null>>();
 function loadSample(ctx: BaseAudioContext, url: string): Promise<AudioBuffer | null> {
@@ -221,35 +221,43 @@ export class GameAudio {
     return src;
   }
 
-  /** Sample-based engine: three real engine loops (idle / mid / high rpm) cross-faded and pitched with rpm. */
+  /**
+   * Sample-based engine built from six real recordings of one engine at rising revs.
+   * The target firing frequency picks the neighbouring loops (equal-power cross-fade on a log scale)
+   * and each loop is resampled by at most about +/-25% so it always stays natural sounding.
+   */
   private makeEngine(dest: AudioNode, _detuneCents: number): EngineVoice {
     const ctx = this.ctx!;
     const out = ctx.createGain();
     out.gain.value = 0;
+    const tone = ctx.createBiquadFilter(); // takes the edge off the top end
+    tone.type = "lowpass";
+    tone.frequency.value = 3800;
+    tone.Q.value = 0.5;
     const panner = ctx.createStereoPanner();
     panner.pan.value = 0;
-    out.connect(panner);
+    out.connect(tone);
+    tone.connect(panner);
     panner.connect(dest);
 
-    const names = ["low", "mid", "high"] as const;
-    const layers = names.map(() => {
+    const layers = ENGINE_LOOPS.map(() => {
       const g = ctx.createGain();
       g.gain.value = 0;
       g.connect(out);
       return { g, src: null as AudioBufferSourceNode | null };
     });
     let stopped = false;
-    let rate = [1, 1, 1];
     let started = 0;
-    names.forEach((n, i) => {
-      loadSample(ctx, ENGINE_SAMPLES[n]).then((buf) => {
+    const startOffset = Math.random();
+    ENGINE_LOOPS.forEach((loop, i) => {
+      loadSample(ctx, loop.url).then((buf) => {
         if (stopped || !buf) return;
         const src = ctx.createBufferSource();
         src.buffer = buf;
         src.loop = true;
-        src.playbackRate.value = rate[i];
+        src.playbackRate.value = 1;
         src.connect(layers[i].g);
-        src.start(0, Math.random() * buf.duration);
+        src.start(0, startOffset * buf.duration);
         layers[i].src = src;
         started++;
       });
@@ -257,6 +265,8 @@ export class GameAudio {
 
     let lastLevel = -1;
     let lastPan = 99;
+    const lo = Math.log(ENGINE_LOOPS[0].f0);
+    const hi = Math.log(ENGINE_LOOPS[ENGINE_LOOPS.length - 1].f0 * 1.3);
     return {
       stop() {
         stopped = true;
@@ -269,15 +279,27 @@ export class GameAudio {
         }
       },
       set(freq: number, throttle: number, level: number, pan: number, now: number) {
-        if (!started) return;
+        if (started < ENGINE_LOOPS.length) return;
+        // the game's 45..260 Hz rev range -> the recordings' 43..99 Hz firing range
         const t = clamp((freq - 45) / 215, 0, 1);
-        rate = [0.8 + 0.7 * t, 0.7 + 0.75 * t, 0.75 + 0.6 * t];
-        const w = [Math.max(0, 1 - t * 2), 1 - Math.abs(t - 0.5) * 2, Math.max(0, t * 2 - 1)];
-        const load = 0.7 + 0.3 * throttle;
+        const target = Math.exp(lo + (hi - lo) * t);
+        // only the two loops either side of the target play, cross-faded with equal power:
+        // summing more detuned copies of the same engine would beat and sound like flanging.
+        const gains = ENGINE_LOOPS.map(() => 0);
+        let j = 0;
+        while (j < ENGINE_LOOPS.length - 2 && target >= ENGINE_LOOPS[j + 1].f0) j++;
+        const fa = Math.log(ENGINE_LOOPS[j].f0);
+        const fb = Math.log(ENGINE_LOOPS[j + 1].f0);
+        const x = clamp((Math.log(target) - fa) / (fb - fa), 0, 1);
+        gains[j] = Math.cos((x * Math.PI) / 2);
+        gains[j + 1] = Math.sin((x * Math.PI) / 2);
+        const norm = 1;
+        const load = 0.72 + 0.28 * throttle;
         layers.forEach((l, i) => {
-          l.src?.playbackRate.setTargetAtTime(rate[i], now, 0.04);
-          l.g.gain.setTargetAtTime(w[i] * load, now, 0.05);
+          l.src?.playbackRate.setTargetAtTime(clamp(target / ENGINE_LOOPS[i].f0, 0.7, 1.45), now, 0.05);
+          l.g.gain.setTargetAtTime((gains[i] / norm) * load, now, 0.06);
         });
+        tone.frequency.setTargetAtTime(1800 + 3200 * throttle, now, 0.1);
         if (Math.abs(level - lastLevel) > 0.005) {
           out.gain.setTargetAtTime(level * 2.2, now, 0.06);
           lastLevel = level;

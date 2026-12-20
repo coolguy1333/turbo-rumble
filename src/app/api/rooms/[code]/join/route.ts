@@ -1,6 +1,4 @@
-import { db } from "@/db";
-import { roomPlayers, rooms } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { db, tx } from "@/db";
 import { CAR_COLORS } from "@/lib/game/cars";
 import {
   ACTIVE_MS,
@@ -9,10 +7,12 @@ import {
   cleanColor,
   cleanName,
   dropStale,
+  getPlayer,
   getPlayers,
   getRoom,
   lowestFreeSlot,
 } from "@/lib/rooms";
+import { allow, readJson } from "@/lib/limit";
 
 export const dynamic = "force-dynamic";
 
@@ -24,53 +24,51 @@ function pickColor(wanted: string, others: { color: string }[]): string {
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
+  if (!allow(req, "join", 30, 60_000)) return Response.json({ error: "Slow down and try again." }, { status: 429 });
   const { code: raw } = await params;
-  const body = await req.json().catch(() => ({}));
-  const room = await getRoom(raw);
+  const body = await readJson(req);
+  const room = getRoom(raw);
   if (!room) return Response.json({ error: "Room not found. Check the code and try again." }, { status: 404 });
 
-  const now = Date.now();
-  const players = await getPlayers(room.code);
+  try {
+    return tx(() => {
+      const now = Date.now();
+      const players = getPlayers(room.code);
 
-  // re-join with an existing id
-  if (typeof body.playerId === "string") {
-    const me = players.find((p) => p.id === body.playerId);
-    if (me) {
-      const color = pickColor(cleanColor(body.color ?? me.color), players.filter((p) => p.id !== me.id));
-      await db
-        .update(roomPlayers)
-        .set({
-          name: cleanName(body.name, me.name),
-          carId: cleanCar(body.carId ?? me.carId),
-          color,
-          lastSeen: now,
-        })
-        .where(eq(roomPlayers.id, me.id));
-      return Response.json({ code: room.code, playerId: me.id, color });
-    }
-  }
+      // re-join with an existing token
+      if (typeof body.playerId === "string") {
+        const me = getPlayer(room.code, body.playerId);
+        if (me) {
+          const color = pickColor(cleanColor(body.color ?? me.color), players.filter((p) => p.id !== me.id));
+          db.prepare("UPDATE room_players SET name = ?, car_id = ?, color = ?, last_seen = ? WHERE id = ?").run(
+            cleanName(body.name, me.name),
+            cleanCar(body.carId ?? me.carId),
+            color,
+            now,
+            me.id,
+          );
+          return Response.json({ code: room.code, playerId: me.id, pid: me.pid, color });
+        }
+      }
 
-  if (room.status !== "lobby") {
-    return Response.json({ error: "That race has already started. Try another room!" }, { status: 409 });
-  }
-  await dropStale(room, "", ACTIVE_MS * 3);
-  const fresh = await getPlayers(room.code);
-  if (fresh.length >= MAX_PLAYERS) {
-    return Response.json({ error: "Room is full." }, { status: 409 });
-  }
+      if (room.status !== "lobby") {
+        return Response.json({ error: "That race has already started. Try another room!" }, { status: 409 });
+      }
+      dropStale(room, "", ACTIVE_MS * 3);
+      const fresh = getPlayers(room.code);
+      if (fresh.length >= MAX_PLAYERS) return Response.json({ error: "Room is full." }, { status: 409 });
 
-  const playerId = crypto.randomUUID();
-  const color = pickColor(cleanColor(body.color), fresh);
-  await db.insert(roomPlayers).values({
-    id: playerId,
-    roomCode: room.code,
-    name: cleanName(body.name),
-    carId: cleanCar(body.carId),
-    color,
-    slot: lowestFreeSlot(fresh),
-    joinedAt: now,
-    lastSeen: now,
-  });
-  await db.update(rooms).set({ updatedAt: now }).where(eq(rooms.code, room.code));
-  return Response.json({ code: room.code, playerId, color });
+      const playerId = crypto.randomUUID();
+      const pid = crypto.randomUUID().slice(0, 12);
+      const color = pickColor(cleanColor(body.color), fresh);
+      db.prepare(
+        "INSERT INTO room_players (id, pid, room_code, name, car_id, color, slot, joined_at, last_seen) VALUES (?,?,?,?,?,?,?,?,?)",
+      ).run(playerId, pid, room.code, cleanName(body.name), cleanCar(body.carId), color, lowestFreeSlot(fresh), now, now);
+      db.prepare("UPDATE rooms SET updated_at = ? WHERE code = ?").run(now, room.code);
+      return Response.json({ code: room.code, playerId, pid, color });
+    });
+  } catch (e) {
+    console.error(e);
+    return Response.json({ error: "Could not join" }, { status: 500 });
+  }
 }

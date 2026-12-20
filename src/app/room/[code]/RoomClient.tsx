@@ -27,6 +27,7 @@ interface RoomInfo {
 }
 
 interface Snap {
+  you?: string;
   room: RoomInfo;
   players: NetPlayer[];
   serverNow: number;
@@ -40,6 +41,8 @@ export default function RoomClient({ code }: { code: string }) {
   const router = useRouter();
   const [profile, setProfile, ready] = useProfile();
   const [playerId, setPlayerId] = useState<string | null | undefined>(undefined);
+  // public id of this player (the playerId above is a secret token and is never shown to others)
+  const [myPid, setMyPid] = useState<string | null>(null);
   const [snap, setSnap] = useState<Snap | null>(null);
   const [preview, setPreview] = useState<Snap | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -126,6 +129,8 @@ export default function RoomClient({ code }: { code: string }) {
           return;
         }
         const data = (await res.json()) as Snap;
+        if (!data.room || !data.players) throw new Error("bad response");
+        if (data.you) setMyPid(data.you);
         const rtt = t1 - t0;
         const samples = samplesRef.current;
         samples.push({ rtt, off: data.serverNow - (t0 + t1) / 2 });
@@ -164,10 +169,10 @@ export default function RoomClient({ code }: { code: string }) {
 
   // --- start / stop the race view as the room status changes
   useEffect(() => {
-    if (!snap || !playerId) return;
+    if (!snap || !playerId || !myPid) return;
     const r = snap.room;
     if (r.status === "racing" && r.startAt && raceCfg?.raceNo !== r.raceNo) {
-      const me = snap.players.find((p) => p.id === playerId);
+      const me = snap.players.find((p) => p.id === myPid);
       if (!me) return;
       setRaceCfg({
         raceNo: r.raceNo,
@@ -182,7 +187,7 @@ export default function RoomClient({ code }: { code: string }) {
           difficulty: "medium",
           demo: new URLSearchParams(window.location.search).get("demo") === "1",
           multi: {
-            localId: playerId,
+            localId: myPid ?? "",
             players: snap.players,
             startAt: r.startAt,
             serverOffset: offsetRef.current,
@@ -192,17 +197,17 @@ export default function RoomClient({ code }: { code: string }) {
     } else if (r.status === "lobby" && raceCfg) {
       setRaceCfg(null);
     }
-  }, [snap, playerId, raceCfg]);
+  }, [snap, playerId, myPid, raceCfg]);
 
   // --- the server guarantees unique colours: adopt ours once when we first see the room
   const syncedColor = useRef(false);
   useEffect(() => {
     if (!snap || !playerId || syncedColor.current) return;
-    const me = snap.players.find((p) => p.id === playerId);
+    const me = snap.players.find((p) => p.id === myPid);
     if (!me) return;
     syncedColor.current = true;
     if (me.color !== profileRef.current.color) setProfile({ color: me.color });
-  }, [snap, playerId, setProfile]);
+  }, [snap, playerId, myPid, setProfile]);
 
   // --- remember the last finished race so the lobby keeps showing the results
   useEffect(() => {
@@ -292,6 +297,7 @@ export default function RoomClient({ code }: { code: string }) {
         /* ignore */
       }
       firstProfile.current = true;
+      setMyPid(j.pid ?? null);
       setPlayerId(j.playerId);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not join");
@@ -303,7 +309,7 @@ export default function RoomClient({ code }: { code: string }) {
     (i: FinishInfo) => {
       const s = snapRef.current;
       if (!s || new URLSearchParams(window.location.search).get("demo") === "1") return;
-      const me = s.players.find((p) => p.id === playerId);
+      const me = s.players.find((p) => p.id === myPid);
       fetch("/api/records", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -320,7 +326,7 @@ export default function RoomClient({ code }: { code: string }) {
         }),
       }).catch(() => undefined);
     },
-    [playerId],
+    [myPid],
   );
 
   const onEngine = useCallback((e: GameEngine | null) => {
@@ -401,7 +407,7 @@ export default function RoomClient({ code }: { code: string }) {
   }
 
   const room = snap.room;
-  const isHost = room.hostId === playerId;
+  const isHost = room.hostId === myPid;
   const players = [...snap.players].sort((a, b) => a.slot - b.slot);
 
   // ---- race view
@@ -507,7 +513,7 @@ export default function RoomClient({ code }: { code: string }) {
                         Waiting for a driver…
                       </li>
                     );
-                  const mine = p.id === playerId;
+                  const mine = p.id === myPid;
                   return (
                     <li
                       key={p.id}

@@ -1,7 +1,5 @@
 import Link from "next/link";
-import { and, asc, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { records } from "@/db/schema";
+import { topLaps, topRaces, type Row } from "@/lib/records";
 import SiteHeader from "@/components/SiteHeader";
 import CarPreview from "@/components/CarPreview";
 import PageHeader from "@/components/PageHeader";
@@ -9,8 +7,6 @@ import { fmtTime } from "@/lib/game/colors";
 import { TRACKS, getTrackDef } from "@/lib/game/track";
 
 export const dynamic = "force-dynamic";
-
-type Row = typeof records.$inferSelect;
 
 function bestPerPlayer(rows: Row[], key: "bestLapMs" | "raceTimeMs", limit = 10): Row[] {
   const seen = new Set<string>();
@@ -68,13 +64,8 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
   let raceRows: Row[] = [];
   let dbError = false;
   try {
-    rows = await db.select().from(records).where(eq(records.trackId, track.id)).orderBy(asc(records.bestLapMs)).limit(300);
-    raceRows = await db
-      .select()
-      .from(records)
-      .where(and(eq(records.trackId, track.id), eq(records.laps, 3)))
-      .orderBy(asc(records.raceTimeMs))
-      .limit(300);
+    rows = topLaps(track.id);
+    raceRows = topRaces(track.id);
   } catch {
     dbError = true;
   }

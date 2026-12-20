@@ -9,7 +9,7 @@ the barriers. Play solo against bots, or online in rooms of up to six.
 | | What you get | Needs |
 |---|---|---|
 | **Static site** (repo root, `index.html`) | Single player: 3 tracks, 4 cars, bot rivals, local lap records, offline after first load | Nothing — WebManager deploys it as-is |
-| **App** (`Dockerfile` + `webmanager.json`) | Everything above **plus** online rooms for 6 drivers and a global leaderboard | App hosting on + a reachable PostgreSQL (`DATABASE_URL`) |
+| **App** (`Dockerfile` + `webmanager.json`) | Everything above **plus** online rooms for 6 drivers and a global leaderboard | App hosting on (data is kept in the app's built-in `/data` folder: no database to set up) |
 
 ## Repository structure
 
@@ -24,7 +24,7 @@ index.html  style.css  turbo-rumble.js  fonts/  icons  sw.js  manifest.webmanife
 │   └── lib/game/       track.ts · cars.ts · sim.ts (physics) · ai.ts · renderer.ts · engine.ts · audio.ts
 ├── standalone/         the single-player build (esbuild + Tailwind) and its export script
 ├── public/             images, icons, /turbo-rumble/ (live copy) and the download zips
-└── db/                 Drizzle schema (rooms, players, leaderboard records)
+└── lib/db.ts           built-in SQLite storage (rooms, players, leaderboard records)
 ```
 
 The root game files are **generated** — never edit them by hand. Run `bash standalone/export.sh`
@@ -39,20 +39,18 @@ bash standalone/export.sh
 # 2. push this repository to GitHub, then in WebManager:
 #    Deployments → New site → connect the repo → pick the folder
 #      "."                 → static site  (single player, instant, no database)
-#      "." (the app entry) → full site    (needs DATABASE_URL set on the app's Variables page)
+#      "." (the app entry) → full site    (online rooms + leaderboard; saved to the app's own /data, nothing to configure)
 ```
 
-Full walkthrough, including why the app needs an external database, is in
+Full walkthrough, is in
 [`docs/WEBMANAGER.md`](docs/WEBMANAGER.md).
 
 ### Local development (full project)
 
 ```bash
 npm install
-cp .env.example .env          # set DATABASE_URL to a PostgreSQL database
-# also put the same URL in drizzle.config.json (dbCredentials.url)
-npx drizzle-kit push          # create the tables
-npm run dev                   # http://localhost:3000
+npm run dev                   # http://localhost:3000 (data goes to ./data, created automatically)
+node scripts/smoke-test.mjs   # end-to-end server test against a running server
 ```
 
 ## Controls
