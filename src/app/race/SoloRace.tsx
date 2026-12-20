@@ -80,5 +80,5 @@ export default function SoloRace() {
   // a fresh config object per run so the engine is rebuilt on restart
   const runCfg = useMemo(() => ({ ...cfg }), [cfg, run]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <Run key={run} cfg={runCfg} onRestart={() => setRun((r) => r + 1)} onExit={() => router.push("/play")} />;
+  return <Run key={run} cfg={runCfg} onRestart={() => setRun((r) => r + 1)} onExit={() => router.replace("/play")} />;
 }

@@ -277,7 +277,7 @@ export default function RoomClient({ code }: { code: string }) {
     } catch {
       /* ignore */
     }
-    router.push("/multiplayer");
+    router.replace("/multiplayer");
   }, [control, code, router]);
 
   const join = async () => {
