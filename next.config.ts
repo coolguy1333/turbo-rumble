@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
     return [
+      // never let a CDN or browser keep a stale service worker script (the first deployment had one)
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }] },
       {
         source: "/:path*",
         headers: [
