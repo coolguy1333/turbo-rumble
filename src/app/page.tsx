@@ -235,22 +235,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-        <div className="panel flex flex-wrap items-center justify-between gap-6 p-7">
-          <div>
-            <h2 className="display text-4xl">Want to host it yourself?</h2>
-            <p className="mt-2 max-w-xl text-[0.95rem] text-mute">
-              Download the single-player game as a static folder that runs on GitHub Pages, or take the full project with
-              multiplayer and leaderboards.
-            </p>
-          </div>
-          <Link href="/download" className="btn btn-primary">
-            <Icon name="download" className="h-4 w-4" />
-            Get the code
-          </Link>
-        </div>
-      </section>
-
       <footer>
         <div className="kerb" />
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-dim sm:px-6">

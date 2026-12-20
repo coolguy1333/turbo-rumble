@@ -7,7 +7,6 @@ const links = [
   { href: "/play", label: "Solo", short: "Solo" },
   { href: "/multiplayer", label: "Online", short: "Online" },
   { href: "/leaderboard", label: "Leaderboard", short: "Board" },
-  { href: "/download", label: "Get the code", short: "Code" },
 ];
 
 export default function NavLinks() {
@@ -16,7 +15,7 @@ export default function NavLinks() {
     <nav className="flex items-center gap-0.5 sm:gap-2" aria-label="Main">
       {links.map((l) => {
         const active = path === l.href || path.startsWith(l.href + "/") || (l.href === "/multiplayer" && path.startsWith("/room"));
-        const hide = l.href === "/download" ? "hidden md:block" : "";
+        const hide = "";
         return (
           <Link
             key={l.href}
