@@ -60,6 +60,22 @@ assert.equal((await get(`/api/rooms/${a.code}`)).json.room.hostId, b.pid);
 assert.equal((await get("/api/rooms/ZZZZZZZZ")).status, 404);
 assert.equal((await get("/api/rooms/..%2f..")).status, 404);
 
+// an oversized body is ignored, not parsed
+assert.equal((await post(`/api/rooms/${a.code}/sync`, { playerId: b.playerId, pad: "x".repeat(5000) })).status, 404);
+
+// a host who disappears mid-race hands the room over after 25 s, so nobody is stuck
+const h = (await post("/api/rooms", { name: "Host" })).json;
+const g = (await post(`/api/rooms/${h.code}/join`, { name: "Guest" })).json;
+assert.equal((await post(`/api/rooms/${h.code}/control`, { playerId: h.playerId, action: "start" })).json.room.hostId, h.pid);
+let handed = "";
+for (let i = 0; i < 29 && handed !== g.pid; i++) {
+  await new Promise((r) => setTimeout(r, 1000));
+  handed = (await post(`/api/rooms/${h.code}/sync`, { playerId: g.playerId })).json.room.hostId;
+  if (i < 20) assert.equal(handed, h.pid, "the host keeps the room while they may only be lagging");
+}
+assert.equal(handed, g.pid);
+assert.equal((await post(`/api/rooms/${h.code}/control`, { playerId: g.playerId, action: "lobby" })).json.room.status, "lobby");
+
 // rate limit on room creation
 let limited = 0;
 for (let i = 0; i < 12; i++) if ((await post("/api/rooms", {})).status === 429) limited++;

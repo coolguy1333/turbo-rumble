@@ -192,6 +192,21 @@ export function removePlayer(room: RoomRow, playerId: string) {
   if (room.hostId === playerId) promoteHost(room, left);
 }
 
+/**
+ * A host who vanished mid-race (closed the tab, lost the connection) would leave the room stuck:
+ * only the host can go back to the lobby or start again. Once the host has not been heard from
+ * for LOBBY_TIMEOUT_MS, the longest-present driver who is still here takes over.
+ * Returns true when the host changed.
+ */
+export function handOffHost(room: RoomRow, players: PlayerRow[], now = Date.now()): boolean {
+  const host = players.find((p) => p.id === room.hostId);
+  if (host && now - host.lastSeen <= LOBBY_TIMEOUT_MS) return false;
+  const here = players.filter((p) => p.id !== room.hostId && now - p.lastSeen < ACTIVE_MS);
+  if (!here.length) return false;
+  promoteHost(room, here);
+  return true;
+}
+
 export function resetPlayers(code: string) {
   db.prepare("UPDATE room_players SET state = NULL, total = 0, lap = 1, finish_time = NULL, best_lap = NULL WHERE room_code = ?").run(code);
 }
