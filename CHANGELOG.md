@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.3](https://github.com/coolguy1333/turbo-rumble/compare/v0.1.2...v0.1.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* hand a stuck room to another driver when the host disappears ([e94a9ab](https://github.com/coolguy1333/turbo-rumble/commit/e94a9ab108cc74a44d7107b1042fbd5a3285a387))
+* hand a stuck room to another driver when the host disappears ([a918766](https://github.com/coolguy1333/turbo-rumble/commit/a918766ae0cd66640db727da4e264e426a671df8))
+
 ## [0.1.2](https://github.com/coolguy1333/turbo-rumble/compare/v0.1.1...v0.1.2) (2026-12-20)
 
 
