@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/coolguy1333/turbo-rumble/compare/v0.1.1...v0.1.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* leaving a race no longer traps the Back button ([607588f](https://github.com/coolguy1333/turbo-rumble/commit/607588fffb285ca5cbd75d0bdfaafbade9b1b2d5))
+* leaving a race no longer traps the Back button ([458e314](https://github.com/coolguy1333/turbo-rumble/commit/458e314df7547eabf73bba8260a807acde344db7))
+
 ## [0.1.1](https://github.com/coolguy1333/turbo-rumble/compare/v0.1.0...v0.1.1) (2026-12-20)
 
 
