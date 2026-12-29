@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.4](https://github.com/coolguy1333/turbo-rumble/compare/v0.1.3...v0.1.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* leaderboard only accepts times the server can check ([b730155](https://github.com/coolguy1333/turbo-rumble/commit/b73015566c79a986299cde177888759086e294a2))
+* rate limiter keys on CF-Connecting-IP and caps its memory ([81debf0](https://github.com/coolguy1333/turbo-rumble/commit/81debf0de4de68426242376fdf90afdd7eaa2614))
+* trusted rate-limit address and server-checked leaderboard times ([705cdea](https://github.com/coolguy1333/turbo-rumble/commit/705cdea1ab0fcb43b7cdae762d1f23ed71fa3b4e))
+
 ## [0.1.3](https://github.com/coolguy1333/turbo-rumble/compare/v0.1.2...v0.1.3) (2026-12-20)
 
 
