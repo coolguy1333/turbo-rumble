@@ -313,7 +313,10 @@ export default function RoomClient({ code }: { code: string }) {
       fetch("/api/records", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        // the server takes track, laps, name, car and finish time from the room itself
         body: JSON.stringify({
+          code,
+          playerId,
           name: me?.name ?? profileRef.current.name,
           trackId: s.room.trackId,
           carId: me?.carId ?? profileRef.current.carId,
@@ -326,7 +329,7 @@ export default function RoomClient({ code }: { code: string }) {
         }),
       }).catch(() => undefined);
     },
-    [myPid],
+    [myPid, code, playerId],
   );
 
   const onEngine = useCallback((e: GameEngine | null) => {

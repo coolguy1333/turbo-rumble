@@ -60,6 +60,20 @@ function open(): DatabaseSync {
       created_at INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS records_track_idx ON records (track_id);
+    -- single-use solo race tickets: issued when a race loads, spent by its leaderboard entry
+    CREATE TABLE IF NOT EXISTS race_tokens (
+      token TEXT PRIMARY KEY,
+      track_id TEXT NOT NULL,
+      laps INTEGER NOT NULL,
+      bots INTEGER NOT NULL,
+      difficulty TEXT,
+      issued_at INTEGER NOT NULL
+    );
+    -- multiplayer results already put on the leaderboard (room:race:player), so each counts once
+    CREATE TABLE IF NOT EXISTS record_claims (
+      claim TEXT PRIMARY KEY,
+      created_at INTEGER NOT NULL
+    );
   `);
   return d;
 }

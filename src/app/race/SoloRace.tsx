@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import GameView from "@/components/GameView";
 import { CAR_COLORS, CARS } from "@/lib/game/cars";
@@ -31,27 +31,45 @@ function parseCfg(q: URLSearchParams): GameConfig {
 
 function Run({ cfg, onRestart, onExit }: { cfg: GameConfig; onRestart: () => void; onExit: () => void }) {
   const [save, setSave] = useState<Save>("idle");
+  // single-use leaderboard ticket for this run, asked for while the race loads (before the countdown)
+  const ticket = useRef<Promise<string | null> | null>(null);
+
+  useEffect(() => {
+    if (cfg.demo) return;
+    ticket.current = fetch("/api/records/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ trackId: cfg.trackId, laps: cfg.laps, bots: cfg.bots, difficulty: cfg.difficulty }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (j && typeof j.token === "string" ? j.token : null))
+      .catch(() => null);
+  }, [cfg]);
 
   const onFinish = useCallback(
     (i: FinishInfo) => {
       if (cfg.demo) return;
       setSave("saving");
-      fetch("/api/records", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: cfg.name,
-          trackId: cfg.trackId,
-          carId: cfg.carId,
-          mode: "solo",
-          laps: cfg.laps,
-          bots: cfg.bots,
-          difficulty: cfg.difficulty,
-          bestLapMs: i.bestLap,
-          raceTimeMs: i.raceTime,
-          position: i.position,
-        }),
-      })
+      (ticket.current ?? Promise.resolve(null))
+        .then((token) =>
+          fetch("/api/records", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              token,
+              name: cfg.name,
+              trackId: cfg.trackId,
+              carId: cfg.carId,
+              mode: "solo",
+              laps: cfg.laps,
+              bots: cfg.bots,
+              difficulty: cfg.difficulty,
+              bestLapMs: i.bestLap,
+              raceTimeMs: i.raceTime,
+              position: i.position,
+            }),
+          }),
+        )
         .then((r) => setSave(r.ok ? "saved" : "rejected"))
         .catch(() => setSave("rejected"));
     },

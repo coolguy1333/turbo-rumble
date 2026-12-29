@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { ACTIVE_MS, LOBBY_TIMEOUT_MS, dropStale, getPlayer, getPlayers, getRoom, handOffHost, publicPlayer, publicRoom } from "@/lib/rooms";
 import { allow, readJson } from "@/lib/limit";
+import { verifiedFinish } from "@/lib/verify";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
       const l = num(body.lap, 1, 20);
       lap = l === null ? null : Math.round(l);
       const ft = num(body.finishTime, 1000, 3_600_000);
-      if (me.finishTime === null && ft !== null) finishTime = Math.round(ft);
+      // the race runs on the server clock: a finish time must match the time really passed since the start
+      if (me.finishTime === null && ft !== null && room.startAt && now > room.startAt) finishTime = verifiedFinish(ft, room.startAt, now);
       const bl = num(body.bestLap, 1000, 3_600_000);
       bestLap = bl === null ? null : Math.round(bl);
     }
