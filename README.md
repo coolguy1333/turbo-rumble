@@ -72,7 +72,7 @@ node scripts/smoke-test.mjs   # end-to-end server test against a running server
 * **Multiplayer** – each client simulates its own car and posts it ~10×/s to `/api/rooms/[code]/sync`; the response
   contains everybody else. Remote cars are dead-reckoned and smoothed. The start time is a server timestamp and clients
   estimate their clock offset from the lowest-latency samples, so countdowns line up. No WebSocket server is needed.
-* **Leaderboard** – `/api/records` rejects times that are physically impossible for the track.
+* **Leaderboard** – `/api/records` rejects times that are physically impossible for the track. Solo runs must spend a single-use ticket from `/api/records/start` (issued when the race loads) and can't claim more race time than has really passed since; multiplayer results are taken from the room, whose race runs on the server clock, and count once per race.
 * **Renderer** – Canvas 2D, static scenery pre-rendered into cached tiles, sprites drawn from offscreen canvases.
 
 ## Adding a track
